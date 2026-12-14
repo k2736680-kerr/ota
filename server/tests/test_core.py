@@ -810,6 +810,25 @@ class PhoneCompatTest(unittest.TestCase):
         idle = f'<node package="{pkg}" text="已连接" /><node package="{pkg}" text="固件" />'
         self.assertEqual(wearable_charging_from_page(idle, pkg), "")
 
+    def test_has_charging_battery_icon(self):
+        from PIL import Image, ImageDraw
+        from server.drivers.phone_ui import has_charging_battery_icon
+
+        base = Image.new("RGB", (600, 1200), (255, 255, 255))
+        self.assertFalse(has_charging_battery_icon(base))
+
+        # 实心绿电池（未充电）
+        solid = base.copy()
+        draw = ImageDraw.Draw(solid)
+        draw.rectangle((40, 250, 95, 272), fill=(60, 210, 80))
+        self.assertFalse(has_charging_battery_icon(solid))
+
+        # 绿电池中间带白色闪电（充电中）
+        charging = solid.copy()
+        draw = ImageDraw.Draw(charging)
+        draw.line((68, 254, 62, 261, 70, 261, 64, 268), fill=(255, 255, 255), width=2)
+        self.assertTrue(has_charging_battery_icon(charging))
+
     def test_connection_label_ignores_substring_and_status_bar(self):
         from server.drivers.phone_ui import label_connected
 

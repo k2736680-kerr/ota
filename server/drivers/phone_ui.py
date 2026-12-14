@@ -70,6 +70,55 @@ def wearable_charging_from_page(page: str, pkg: str, charging_texts: list[str] |
     return ""
 
 
+def has_charging_battery_icon(source) -> bool:
+    """无充电文案时（如 DaFit 只在电池图标内画闪电），通过截图识别电池图标内是否有闪电。"""
+    if source is None:
+        return False
+    try:
+        from PIL import Image
+    except Exception:
+        return False
+    try:
+        if hasattr(source, "convert") and hasattr(source, "size"):
+            img = source.convert("RGB")
+        else:
+            img = Image.open(source).convert("RGB")
+    except Exception:
+        return False
+    w, h = img.size
+    if w < 100 or h < 100:
+        return False
+    crop = img.crop((0, int(0.12 * h), int(0.35 * w), int(0.40 * h)))
+    cw, ch = crop.size
+    px = crop.load()
+    greens = [
+        (x, y)
+        for y in range(ch)
+        for x in range(cw)
+        if (lambda r, g, b: g > 140 and g - r > 35 and g - b > 35)(*px[x, y])
+    ]
+    if len(greens) < 80:
+        return False
+    gx0 = min(x for x, _ in greens)
+    gx1 = max(x for x, _ in greens)
+    gy0 = min(y for _, y in greens)
+    gy1 = max(y for _, y in greens)
+    bw, bh = gx1 - gx0, gy1 - gy0
+    if bw < 16 or bh < 8 or not (1.3 <= bw / bh <= 4.5):
+        return False
+    mx = max(2, bw // 5)
+    my = max(2, bh // 5)
+    non_green = 0
+    total = 0
+    for y in range(gy0 + my, max(gy0 + my + 1, gy1 - my + 1)):
+        for x in range(gx0 + mx, max(gx0 + mx + 1, gx1 - mx + 1)):
+            r, g, b = px[x, y]
+            total += 1
+            if not (g > 140 and g - r > 35 and g - b > 35):
+                non_green += 1
+    return total > 0 and non_green >= 5 and (non_green / total) > 0.03
+
+
 def inject_due(
     percent: int | None,
     page: str,

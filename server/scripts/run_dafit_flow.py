@@ -686,6 +686,7 @@ class DafitFlow:
         last_recover = 0.0
         background_noted = False
         bg_since = None
+        ready_noted = False
         while True:
             if self.stop_check():
                 return "stopped", "任务已停止"
@@ -725,10 +726,15 @@ class DafitFlow:
             elif phase == "ready":
                 page_since = None
                 off_since = None
-                ready_since = ready_since or now
+                if ready_since is None:
+                    ready_since = now
+                    if injected and case_direction(case, self.link) == "retry" and not ready_noted:
+                        self._say(f"[{self.case_id} {self.case_name}] 已回到升级入口，等待 15 秒确认后重新升级")
+                        ready_noted = True
             else:
                 page_since = None
                 ready_since = None
+                ready_noted = False
                 off_since = off_since or now
             if actions and not injected:
                 elapsed = 0.0 if page_since is None else now - page_since
@@ -848,7 +854,12 @@ class DafitFlow:
                 if kind == "screen_off":
                     self._hold_screen_off(wait, watch)
                 else:
-                    time.sleep(wait)
+                    self._say(f"[{self.case_id}] 等待 {int(wait)} 秒")
+                    end = time.time() + float(wait)
+                    while time.time() < end:
+                        if self.stop_check():
+                            return
+                        time.sleep(min(1.0, max(0.1, end - time.time())))
         # 杀 App / 亮屏后其它 App（眼镜、广告）常抢前台；只 collapse 不够，要强拉回来。
         kinds = {kind for kind, _command, _wait in actions}
         if screen_was_off or "shell" in kinds:
@@ -1297,7 +1308,25 @@ class DafitFlow:
                 needle = str(value or "")
             if needle and (self._has(needle) or self._exists_id(needle)):
                 return needle
+        if self._has_charging_icon():
+            return "电池充电图标"
         return ""
+
+    def _has_charging_icon(self) -> bool:
+        from server.drivers.phone_ui import has_charging_battery_icon
+
+        try:
+            shot = self.device.screenshot()
+            if shot is not None and has_charging_battery_icon(shot):
+                return True
+        except Exception:
+            pass
+        path = _allocate(self.folder, f"{self.case_id}_charging_probe.png")
+        try:
+            self.device.screenshot(str(path))
+            return has_charging_battery_icon(path)
+        except Exception:
+            return False
 
     def _reveal_for_charging(self) -> None:
         """把设备页（带电量/充电文案的那页）露出来，再读充电状态。"""
