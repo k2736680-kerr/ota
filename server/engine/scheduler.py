@@ -285,10 +285,15 @@ class Scheduler:
                 from server.scripts.run_dafit_flow import run_case
 
             record.status = "running"
+            logger.log("正在连接手机并打开 App...")
             adb, ui = self._open_device(record, link, settings, dry_run, manual, logger)
             # 先打开 App 设备页再识别：蓝牙经常只有 MAC 没有名字，名字要从页面填。
             self._prime_device_card(adb, ui, link, logger)
             self._capture_identity(record, adb, None, link, manual, ui=ui)
+            watch_identity = {
+                "name": record.device_model or link.get("device_name") or "",
+                "mac": link.get("device_mac") or "",
+            }
             folder = paths.log_dir(record.slug)
             device = ui.device
             summary = "，".join(f"{item['id']} {item['direction']} {item['name']}×{item['loops']}" for item in record.plan)
@@ -336,10 +341,16 @@ class Scheduler:
                             firmware_targets=record.firmware_targets,
                             stop_check=lambda tid=record.task_id: self._stopped(tid),
                         )
+                    elif record.link == "ring":
+                        row = run_case(
+                            device, folder, case_id, settings=settings, logger=logger,
+                            stop_check=lambda tid=record.task_id: self._stopped(tid),
+                        )
                     else:
                         row = run_case(
                             device, folder, case_id, settings=settings, logger=logger,
                             stop_check=lambda tid=record.task_id: self._stopped(tid),
+                            device_identity=watch_identity,
                         )
                     row["round"] = index
                     record.rounds.append(row)

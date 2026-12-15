@@ -97,13 +97,15 @@ def main() -> None:
 
 
 def run_case(device, folder: Path, case_id: str, settings: dict | None = None, logger=None,
-             stop_check=None) -> dict:
-    return DafitFlow(device, folder, settings, logger, stop_check=stop_check).run(case_id)
+             stop_check=None, device_identity: dict | None = None) -> dict:
+    return DafitFlow(
+        device, folder, settings, logger, stop_check=stop_check, device_identity=device_identity
+    ).run(case_id)
 
 
 class DafitFlow:
     def __init__(self, device, folder: Path, settings: dict | None, logger=None,
-                 stop_check=None) -> None:
+                 stop_check=None, device_identity: dict | None = None) -> None:
         self.device = device
         self.folder = folder
         self.logger = logger
@@ -153,6 +155,11 @@ class DafitFlow:
         self.connected_words = list(self.link.get("ui_connected") or ["已连接"])
         self.disconnected_words = list(self.link.get("ui_disconnected") or ["未连接"])
         self._identity_bound = False
+        if device_identity and (device_identity.get("name") or device_identity.get("mac")):
+            from server.common.device_identity import apply_identity
+
+            apply_identity(self.link, device_identity)
+            self._identity_bound = True
 
     def _bind_device_identity(self) -> None:
         """按当前手机上真正绑定的设备补齐 name/mac，不依赖 yaml 写死的某一台。
@@ -306,7 +313,7 @@ class DafitFlow:
                     started,
                 )
             self._say(f"[{case_id} {name}] 穿戴设备充电状态：{hit}")
-        self.session.prepare_for_app(self.pkg)
+        self._say(f"[{case_id} {name}] 正在进入固件升级页")
         if self._login_blocking():
             return self._row(case_id, "ABORT_ENV", "APP 未登录", started)
         phase = self._open_ready()
@@ -527,7 +534,8 @@ class DafitFlow:
         return phase
 
     def _open_upgrade(self) -> str:
-        self.session.prepare_for_app(self.pkg, allow_relaunch=self._phase() != "running")
+        phase = self._phase()
+        self.session.prepare_for_app(self.pkg, allow_relaunch=phase != "running")
         self._accept_pair()
         phase = self._phase()
         if phase in {"success", "failure"}:
