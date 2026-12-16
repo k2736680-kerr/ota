@@ -70,6 +70,8 @@ _PAGE_NOISE = {
     "运动",
     "相册",
     "相机",
+    "无数据",
+    "暂无数据",
 }
 
 
@@ -393,6 +395,8 @@ def _looks_like_device_name(text: str, keywords: list[str] | None = None) -> boo
         return False
     if re.search(r"\d+月\d+日|星期[一二三四五六日天]|周[一二三四五六日天]", cleaned):
         return False
+    if any(unit in cleaned for unit in ("千卡", "分钟", "小时", "公里", "无数据")):
+        return False
     if re.fullmatch(r"\d{1,3}", cleaned):
         return False
     if normalize_mac(cleaned):
@@ -438,12 +442,15 @@ def _goto_device_card(device, link: dict, cache) -> None:
         rid = str(tab.get("value") or "")
     if not rid:
         return
-    try:
-        node = device(resourceId=rid, instance=index)
-        if getattr(node, "exists", False):
-            node.click()
-            time.sleep(0.5)
-            if cache is not None:
-                cache.mark_stale()
-    except Exception:
-        return
+    for _ in range(6):
+        try:
+            node = device(resourceId=rid, instance=index)
+            if getattr(node, "exists", False):
+                node.click()
+                time.sleep(0.5)
+                if cache is not None:
+                    cache.mark_stale()
+                return
+        except Exception:
+            return
+        time.sleep(0.4)
