@@ -16,6 +16,7 @@ from server.api.env import device_view, switch_check
 from server.api.tasks import TaskApi
 from server.common import paths
 from server.engine.scheduler import Scheduler, list_report_slugs, report_file
+from server.version import APP_VERSION, version_label
 
 _DONE = {"finished", "hung", "stopped", "error"}
 _FONT = ("Microsoft YaHei UI", 10)
@@ -26,7 +27,7 @@ class OtaApp(tk.Tk):
     def __init__(self, dry_run: bool = False) -> None:
         super().__init__()
         self.dry_run = dry_run
-        self.title("穿戴 OTA")
+        self.title(f"穿戴 OTA v{APP_VERSION}")
         self.geometry("1280x840")
         self.minsize(1100, 720)
         self.option_add("*Font", _FONT)
@@ -47,7 +48,7 @@ class OtaApp(tk.Tk):
     def _build(self) -> None:
         top = ttk.Frame(self)
         top.pack(fill="x", padx=10, pady=(8, 4))
-        title = "穿戴 OTA" + ("  ·  dry-run" if self.dry_run else "")
+        title = f"穿戴 OTA  {version_label()}" + ("  ·  dry-run" if self.dry_run else "")
         ttk.Label(top, text=title, font=_FONT_B).pack(anchor="w")
         self.path_label = ttk.Label(top, text=f"数据目录  {paths.ROOT}", foreground="#666")
         self.path_label.pack(anchor="w", fill="x")

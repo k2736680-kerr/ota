@@ -957,6 +957,44 @@ class PhoneCompatTest(unittest.TestCase):
         PhoneSession(FakeUiDevice(), opened).wake_and_unlock()
         self.assertFalse(any(line.startswith("input swipe") for line in opened.shell_log))
 
+    def test_scroll_to_top_swipes_even_when_to_beginning_succeeds(self):
+        from server.drivers.phone_ui import PhoneSession
+
+        calls = []
+
+        class _Scroller:
+            exists = True
+
+            class scroll:
+                @staticmethod
+                def toBeginning(steps=30):
+                    calls.append(steps)
+
+        class _Device(FakeUiDevice):
+            def __call__(self, **kwargs):
+                if kwargs.get("scrollable"):
+                    return _Scroller()
+                return super().__call__(**kwargs)
+
+        class _SizedAdb(FakeAdb):
+            def __init__(self, width: int, height: int):
+                super().__init__()
+                self._size = (width, height)
+
+            def window_size(self):
+                return self._size
+
+        adb = _SizedAdb(720, 1600)
+        PhoneSession(_Device(), adb).scroll_to_top("com.crrepa.band.dafit")
+        self.assertEqual(calls, [30])
+        swipes = [line for line in adb.shell_log if line.startswith("input swipe")]
+        self.assertEqual(len(swipes), 3)
+        parts = swipes[0].split()
+        x1, y1, x2, y2 = int(parts[2]), int(parts[3]), int(parts[4]), int(parts[5])
+        self.assertEqual((x1, x2), (360, 360))
+        self.assertEqual(y1, int(1600 * 0.35))
+        self.assertEqual(y2, int(1600 * 0.75))
+
     def test_fallback_does_not_fire_before_progress(self):
         link = load_link("glass")
         case = next(item for item in load_cases() if item["id"] == "T04")

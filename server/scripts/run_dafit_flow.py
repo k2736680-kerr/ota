@@ -1147,8 +1147,10 @@ class DafitFlow:
         if not self._wait_device_page(attempts=4):
             self._say(f"[{self.case_id} {self.case_name}] 重启后仍不在设备页")
             return "unseen"
-        self.session.scroll_to_top(self.pkg)
         judged = label_connected(self._connect_text(), self.connected_words, self.disconnected_words)
+        if judged is None:
+            self.session.scroll_to_top(self.pkg)
+            judged = label_connected(self._connect_text(), self.connected_words, self.disconnected_words)
         if judged is True:
             return "connected"
         if judged is False:

@@ -297,6 +297,9 @@ class Scheduler:
             folder = paths.log_dir(record.slug)
             device = ui.device
             summary = "，".join(f"{item['id']} {item['direction']} {item['name']}×{item['loops']}" for item in record.plan)
+            from server.version import version_label
+
+            logger.log(f"工具版本 {version_label()}")
             logger.log(f"任务开始 {record.link_name} {record.slug} {summary}")
             if record.firmware_targets:
                 logger.log(f"本次固件 {record.firmware_label}")

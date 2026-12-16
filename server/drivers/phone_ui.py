@@ -442,19 +442,20 @@ class PhoneSession:
         scroll = getattr(node, "scroll", None) if node is not None and getattr(node, "exists", False) else None
         if scroll is not None:
             try:
+                # 部分 App（如 DaFit）外层是横向 ViewPager，toBeginning 只会滑一屏就返回，
+                # 不能直接 return，后面统一再用按屏幕比例的向下滑动补滑到顶。
                 scroll.toBeginning(steps=30)
                 time.sleep(0.3)
-                return
             except Exception:
                 pass
             finally:
                 self.cache.mark_stale()
-        # 找不到可滚动控件时，从屏幕中部向下拨，把顶部拉出来。
-        # 不从状态栏起滑，避免把通知栏拉下来。
+        # 从屏幕中部偏上向下拨，把顶部拉出来；按屏幕比例适配不同分辨率。
+        # 不从状态栏起滑，避免把通知栏拉下来，也避开底部导航/手势区。
         width, height = self._window_size()
         x = max(1, width // 2)
         start = int(height * 0.35)
-        end = int(height * 0.72)
+        end = int(height * 0.75)
         for _ in range(3):
             self.adb.shell(f"input swipe {x} {start} {x} {end} 280", check=False)
             self.cache.mark_stale()
