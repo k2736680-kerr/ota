@@ -1716,6 +1716,95 @@ class BackgroundInterruptTest(unittest.TestCase):
         self.assertTrue(any(relaunches))
         self.assertLessEqual(elapsed, 20.0)
 
+    def test_all_cases_t01_to_t09_simulation(self):
+        """从 T01 到 T09 全量模拟：确认每条用例的入口、干扰、恢复、收尾均能走通并返回 PASS。"""
+        from unittest.mock import patch
+        from server.scripts.run_dafit_flow import DafitFlow
+
+        cases_by_id = {item["id"]: item for item in load_cases()}
+        for cid in ["T01", "T02", "T03", "T04", "T05", "T06", "T07", "T08", "T09"]:
+            self.assertIn(cid, cases_by_id)
+            case = cases_by_id[cid]
+            fake_now = [1000.0]
+            state = {"stage": "ready", "percent": 0, "injected": False, "attempt": 0}
+
+            def fake_time():
+                return fake_now[0]
+
+            def fake_sleep(seconds: float):
+                fake_now[0] += float(seconds)
+
+            device = FakeUiDevice()
+            device.serial = "TESTDEVICE"
+            flow = DafitFlow(device, Path("runtime"), load_global(), logger=None)
+            flow.adb = FakeAdb()
+            flow._ensure_screen_on = lambda: None
+            flow._accept_pair = lambda: False
+            flow._before_version_text = lambda: "2.0.1"
+            flow._version_text = lambda: "2.0.2"
+            flow._login_blocking = lambda: False
+            flow._charging_hit = lambda: "电池充电图标"
+            flow._verify_firmware_applied = lambda code, note: (code, note)
+            flow.session.keep_awake = lambda: None
+            flow.session.foreground = lambda pkg: True
+            flow.session.prepare_for_app = lambda pkg, allow_relaunch=True: None
+            flow.session.scroll_to_top = lambda pkg: None
+            flow._connect_text = lambda: "已连接"
+            flow._wait_device_page = lambda attempts=3, pause=0.6: True
+            flow._goto_entry = lambda: None
+            flow._click_done = lambda: None
+            flow._back_to_tabs = lambda leave_upgrade=False: None
+            flow._click_tab = lambda: None
+            flow._env_ok = lambda: (True, "")
+            flow._save_log = lambda tag: None
+            flow._shot = lambda tag: None
+
+            def fake_open_ready():
+                state["stage"] = "ready"
+                state["percent"] = 0
+                return "ready"
+
+            def fake_click_upgrade():
+                state["attempt"] += 1
+                state["stage"] = "running"
+                state["percent"] = 20
+
+            def fake_phase():
+                if state["stage"] == "running":
+                    if state["injected"] and cid in {"T04", "T05"} and state["attempt"] == 1:
+                        return "other" if cid == "T04" else "failure"
+                    if state["percent"] < 100:
+                        state["percent"] = 100
+                        return "running"
+                    state["stage"] = "success"
+                return state["stage"]
+
+            def fake_percent():
+                return state["percent"] if state["stage"] == "running" else None
+
+            def fake_inject(actions, watch=None):
+                state["injected"] = True
+                fake_now[0] += 5.0
+
+            flow._open_ready = fake_open_ready
+            flow._click_upgrade = fake_click_upgrade
+            flow._phase = fake_phase
+            flow._percent = fake_percent
+            flow._state_text = lambda: "正在升级" if state["stage"] == "running" else ""
+            flow._failure_text = lambda p: "固件升级失败"
+            flow._inject = fake_inject
+            flow._confirm = lambda: "connected"
+
+            with patch("server.scripts.run_dafit_flow.time.time", side_effect=fake_time), patch(
+                "server.scripts.run_dafit_flow.time.sleep", side_effect=fake_sleep
+            ):
+                row = flow.run(cid)
+            self.assertEqual(row["code"], "PASS", f"{cid} 应为 PASS，实际 {row}")
+            if cid in {"T04", "T05"}:
+                self.assertEqual(state["attempt"], 2, f"{cid} 打断后应重新点击升级")
+            else:
+                self.assertEqual(state["attempt"], 1, f"{cid} 不应重新点击升级")
+
 
 class ProgressWatchTest(unittest.TestCase):
     """升级不能按总时长判失败，只能按「多久没有进展」判。"""
