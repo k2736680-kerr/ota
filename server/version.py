@@ -1,6 +1,6 @@
 """工具版本信息。每次打包发版时递增 APP_VERSION。"""
 
-APP_VERSION = "1.0.2"
+APP_VERSION = "1.0.3"
 BUILD_DATE = "2026-12-16"
 
 

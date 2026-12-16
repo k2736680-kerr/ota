@@ -1651,6 +1651,71 @@ class BackgroundInterruptTest(unittest.TestCase):
         self.assertTrue(in_app.session.foreground(in_app.pkg))
         self.assertFalse(away.session.foreground(away.pkg))
 
+    def _run_t04_simulation(self, *, foreground_after_kill: bool) -> tuple[str, str, float, list[bool]]:
+        from unittest.mock import patch
+        from server.scripts.run_dafit_flow import DafitFlow
+
+        fake_now = [1000.0]
+
+        def fake_time():
+            return fake_now[0]
+
+        def fake_sleep(seconds: float):
+            fake_now[0] += float(seconds)
+
+        device = FakeUiDevice()
+        device.serial = "TESTDEVICE"
+        flow = DafitFlow(device, Path("runtime"), load_global(), logger=None)
+        flow.adb = FakeAdb()
+        flow.case_id = "T04"
+        flow.case_name = "升级中杀掉 APP 再打开"
+        flow._ensure_screen_on = lambda: None
+        flow._accept_pair = lambda: False
+        flow.session.keep_awake = lambda: None
+        flow._goto_entry = lambda: None
+
+        injected_flag = [False]
+        relaunches = []
+
+        def fake_phase():
+            return "other" if injected_flag[0] else "running"
+
+        def fake_percent():
+            return None if injected_flag[0] else 20
+
+        def fake_inject(actions, watch=None):
+            injected_flag[0] = True
+            fake_now[0] += 30.0
+
+        flow._phase = fake_phase
+        flow._percent = fake_percent
+        flow._state_text = lambda: "" if injected_flag[0] else "正在升级"
+        flow._inject = fake_inject
+        flow.session.foreground = lambda pkg: foreground_after_kill if injected_flag[0] else True
+        flow.session.prepare_for_app = lambda pkg, allow_relaunch=True: relaunches.append(allow_relaunch)
+
+        case = next(item for item in load_cases() if item["id"] == "T04")
+        start = fake_now[0]
+        with patch("server.scripts.run_dafit_flow.time.time", side_effect=fake_time), patch(
+            "server.scripts.run_dafit_flow.time.sleep", side_effect=fake_sleep
+        ):
+            outcome, detail = flow._wait(case, allow_inject=True)
+        elapsed_after_inject = fake_now[0] - (start + 30.0)
+        return outcome, detail, elapsed_after_inject, relaunches
+
+    def test_t04_kill_reopen_on_home_exits_fast(self):
+        outcome, detail, elapsed, _ = self._run_t04_simulation(foreground_after_kill=True)
+        self.assertEqual(outcome, "interrupted")
+        self.assertIn("回到首页", detail)
+        self.assertLessEqual(elapsed, 10.0)
+
+    def test_t04_kill_reopen_misdetected_bg_exits_fast(self):
+        outcome, detail, elapsed, relaunches = self._run_t04_simulation(foreground_after_kill=False)
+        self.assertEqual(outcome, "interrupted")
+        self.assertIn("未恢复升级页", detail)
+        self.assertTrue(any(relaunches))
+        self.assertLessEqual(elapsed, 20.0)
+
 
 class ProgressWatchTest(unittest.TestCase):
     """升级不能按总时长判失败，只能按「多久没有进展」判。"""

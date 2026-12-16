@@ -41,6 +41,8 @@ READY_STALL_SECONDS = 90
 # 被切到后台：先温和等（不打断可能还在跑的升级）；超时后强拉前台；再超时整轮失败，禁止无限等。
 BACKGROUND_SOFT_SECONDS = 60
 BACKGROUND_HARD_SECONDS = 180
+KILL_HOME_SETTLE_SECONDS = 5
+KILL_BG_SETTLE_SECONDS = 15
 # 息屏保持期间每隔多久打一次点。黑屏读不到页面，只能靠日志/心跳证明工具还活着。
 SCREEN_OFF_PULSE_SECONDS = 10
 
@@ -679,6 +681,7 @@ class DafitFlow:
         fallback = float(trigger.get("fallback_delay", self.settings.get("inject_fallback_delay", 15)))
         keywords = list(dict.fromkeys(self.running_texts + list(trigger.get("keywords") or [])))
         actions = self._actions(case) if allow_inject else []
+        has_kill_action = any(step.get("action") == "kill" for step in (case.get("inject") or []))
         watch = ProgressWatch(
             float(self.settings.get("upgrade_stall_timeout") or 300),
             logcat_tag=str(self.settings.get("progress_logcat_tag") or ""),
@@ -781,13 +784,30 @@ class DafitFlow:
             if phase == "ready" and ready_since and now - ready_since >= READY_STALL_SECONDS:
                 return "fail", f"升级没有继续，最后进度 {_percent_label(last_percent)}"
             if phase == "other":
-                # 先分清两种「看不到页面」：
-                #   A. App 被切到后台（有人手动切走、别的 App 抢前台）——升级还在跑，不能判失败
-                #   B. App 在前台但升级页真的没了——才是真丢了
-                # 2026-11-13：升级到 69% 时有人把 DaFit 切到后台，页面读不到，
-                # 旧的 45 秒超时直接判「升级页丢失 -> 固件升级失败」，
-                # 其实升级一直在后台正常跑到 73%。这种误判会把好设备记成坏设备。
-                if self.session.foreground(self.pkg):
+                if retry and injected and has_kill_action:
+                    # T04 已执行 am force-stop 强杀进程，升级不可能仍在后台运行。
+                    # 重开后若停在首页（或未回到升级页），短等确认后直接进入重升，避免干等 45s/180s。
+                    if self.session.foreground(self.pkg):
+                        bg_since = None
+                        if off_since and now - off_since >= KILL_HOME_SETTLE_SECONDS:
+                            return "interrupted", f"杀掉 App 重开后回到首页，最后进度 {_percent_label(last_percent)}"
+                    else:
+                        off_since = None
+                        if bg_since is None:
+                            bg_since = now
+                        if not background_noted:
+                            self._say(
+                                f"[{self.case_id} {self.case_name}] 杀掉 App 重开后未识别到前台，尝试拉回后重新升级"
+                            )
+                            background_noted = True
+                            self.session.prepare_for_app(self.pkg, allow_relaunch=True)
+                            last_recover = time.time()
+                        elif now - last_recover >= 8:
+                            self.session.prepare_for_app(self.pkg, allow_relaunch=True)
+                            last_recover = time.time()
+                        if now - bg_since >= KILL_BG_SETTLE_SECONDS:
+                            return "interrupted", f"杀掉 App 重开后未恢复升级页，最后进度 {_percent_label(last_percent)}"
+                elif self.session.foreground(self.pkg):
                     if off_since and now - off_since >= LOST_PAGE_SECONDS:
                         return "fail", f"升级页丢失，最后进度 {_percent_label(last_percent)}"
                     if now - last_recover >= 8:
