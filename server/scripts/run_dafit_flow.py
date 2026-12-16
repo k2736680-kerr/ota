@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import time
 from pathlib import Path
@@ -340,6 +341,7 @@ class DafitFlow:
             return self._row(case_id, "FAIL_UPGRADE", "没有进入固件升级页", started)
         # 点升级前读版本。点下去就进入进度/动画页，眼镜的「当前版本」会消失。
         self.before_version = self._before_version_text()
+        self._debug_dump("entry")
         self._click_upgrade()
         outcome, detail = self._wait(case, allow_inject=True)
         self.after_version = self._version_text()
@@ -410,7 +412,8 @@ class DafitFlow:
         # 同版本循环：页面完成 + 能重连即成功；版本备注只作参考，不改判。
         if code == "PASS":
             code, note = self._verify_firmware_applied(code, note)
-        if code != "PASS":
+        self._debug_dump("finish")
+        if code != "PASS" or self._is_debug():
             self._save_log("round")
         return self._row(case_id, code, note, started)
 
@@ -753,6 +756,7 @@ class DafitFlow:
                     self._say(f"[{self.case_id} {self.case_name}] 干扰 进度 {percent if percent is not None else '无'}%")
                     self.trigger = f"进度:{percent}" if percent is not None else "兜底触发"
                     self._inject(actions, watch=watch)
+                    self._debug_dump("after_inject")
                     injected = True
                     self.injected = True
                     if self.switch_failed:
@@ -1636,6 +1640,20 @@ class DafitFlow:
     def _env_ok(self) -> tuple[bool, str]:
         probe = BluetoothProbe(self.adb, UiDriver(self.device), self.link, self.settings.get("patterns"))
         return probe.env_ok()
+
+    def _is_debug(self) -> bool:
+        return str(os.environ.get("OTA_DEBUG") or "").strip().lower() in {"1", "true", "yes"}
+
+    def _debug_dump(self, label: str) -> None:
+        if not self._is_debug():
+            return
+        self._shot(f"debug_{label}")
+        path = _allocate(self.folder, f"{self.case_id}_debug_{label}.xml")
+        try:
+            xml_text = self.device.dump_hierarchy()
+            path.write_text(xml_text or "", encoding="utf-8")
+        except Exception:
+            pass
 
     def _shot(self, label: str) -> None:
         path = _allocate(self.folder, f"{self.case_id}_{label}.png")

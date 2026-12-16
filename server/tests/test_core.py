@@ -1805,6 +1805,41 @@ class BackgroundInterruptTest(unittest.TestCase):
             else:
                 self.assertEqual(state["attempt"], 1, f"{cid} 不应重新点击升级")
 
+    def test_ui_log_simplifier_and_device_name_noise(self):
+        from server.common.device_identity import identity_from_page
+        from server.common.logger import simplify_ui_line
+
+        self.assertIsNone(simplify_ui_line("[14:00:55] INFO 动作 kill、launch"))
+        self.assertIsNone(simplify_ui_line("[14:00:55] INFO 通过标准 升级必须成功"))
+        self.assertIsNone(simplify_ui_line("[14:00:55] INFO 用例 T04 可重试 升级中杀掉 APP 再打开"))
+        self.assertEqual(
+            simplify_ui_line("[14:00:55] INFO 用例 T04 可重试 升级中杀掉 APP 再打开 第 1/1 次"),
+            "[14:00:55] ── T04 升级中杀掉 APP 再打开（第 1/1 次）──",
+        )
+        self.assertEqual(
+            simplify_ui_line("[14:02:11] INFO [T04] am force-stop com.crrepa.band.dafit"),
+            "[14:02:11] [T04] 关闭 App",
+        )
+        self.assertEqual(
+            simplify_ui_line(
+                "[14:18:24] INFO 结果 PASS 通过：升级成功且设备页已连接（固件版本未校验：读不到 App 本地记录）"
+            ),
+            "[14:18:24] 结果：通过（升级成功且设备页已连接）",
+        )
+
+        page = (
+            '<hierarchy>'
+            '<node package="com.crrepa.band.dafit" text="YS19" />'
+            '<node package="com.crrepa.band.dafit" text="6C:E3:37:3C:4F:F0" />'
+            '<node package="com.crrepa.band.dafit" text="已连接" />'
+            '<node package="com.crrepa.band.dafit" text="表盘 1" />'
+            '<node package="com.crrepa.band.dafit" text="查找手表" />'
+            '</hierarchy>'
+        )
+        ident = identity_from_page(page, "com.crrepa.band.dafit", ["手表", "Watch"])
+        self.assertEqual(ident["name"], "YS19")
+        self.assertEqual(ident["mac"], "6C:E3:37:3C:4F:F0")
+
 
 class ProgressWatchTest(unittest.TestCase):
     """升级不能按总时长判失败，只能按「多久没有进展」判。"""

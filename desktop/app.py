@@ -411,25 +411,54 @@ class OtaApp(tk.Tk):
         if status.get("ok") and task.get("status") in _DONE:
             self._polling = False
             self._load_reports()
-            self._say(f"任务结束：{task.get('verdict') or task.get('status')}", task.get("verdict") == "HUNG")
+            self._render_task(task)
             return
         self.after(1000, self._poll)
 
     def _render_task(self, task: dict) -> None:
         counts = task.get("counts") or {}
+        n_pass = int(counts.get("PASS") or 0)
+        n_fail = int(counts.get("FAIL_UPGRADE") or 0)
+        n_hung = int(counts.get("HUNG_DEVICE") or 0)
+        n_skip = int(counts.get("SKIP") or 0)
+        raw_status = str(task.get("status") or "")
+        status_cn = {
+            "running": "运行中",
+            "finished": "已完成",
+            "stopped": "已停止",
+            "hung": "设备未重连",
+            "error": "异常",
+            "paused": "已暂停",
+        }.get(raw_status, raw_status)
         self.progress_var.set(
-            f"{task.get('link_name') or ''} / {task.get('strategy') or ''} · "
+            f"{task.get('link_name') or ''} · "
             f"{task.get('case_id') or '-'} {task.get('case_name') or ''} "
-            f"第 {task.get('case_round') or 0}/{task.get('case_loops') or 0} 次 · "
-            f"总进度 {task.get('round_index') or 0}/{task.get('round_total') or 0} · {task.get('status') or ''}"
+            f"（第 {task.get('case_round') or 0}/{task.get('case_loops') or 0} 次）· "
+            f"总进度 {task.get('round_index') or 0}/{task.get('round_total') or 0} · {status_cn}"
         )
-        self.steps_var.set(f"步骤 {task.get('state') or '-'}")
-        self.pass_var.set(f"成功 {counts.get('PASS') or 0}")
-        self.fail_var.set(f"失败 {counts.get('FAIL_UPGRADE') or 0}")
-        self.hung_var.set(f"死机 {counts.get('HUNG_DEVICE') or 0}")
-        self.skip_var.set(f"跳过 {counts.get('SKIP') or 0}")
-        bad = task.get("status") in {"hung", "error"} or task.get("verdict") == "HUNG"
-        self._say(task.get("message") or task.get("verdict") or task.get("status") or "", bad)
+        step = task.get("state") or ""
+        self.steps_var.set(f"步骤 {step}" if step else "")
+        self.pass_var.set(f"成功 {n_pass}")
+        self.fail_var.set(f"失败 {n_fail}")
+        self.hung_var.set(f"死机 {n_hung}")
+        self.skip_var.set(f"跳过 {n_skip}")
+        has_bad = raw_status in {"hung", "error"} or task.get("verdict") == "HUNG" or (n_fail + n_hung) > 0
+        msg = (task.get("message") or "").strip()
+        if msg:
+            msg = msg.replace("；本轮已经写过固件，为避免刷死设备，不再自动重刷", "（已刷写，不自动重试）")
+            summary = msg
+        elif raw_status == "running":
+            summary = f"正在执行：{task.get('case_id') or ''} {task.get('case_name') or ''}".strip()
+        elif raw_status in _DONE:
+            if raw_status == "stopped":
+                summary = f"已手动停止（成功 {n_pass}，失败 {n_fail}，跳过 {n_skip}）"
+            elif (n_fail + n_hung) == 0 and n_pass > 0:
+                summary = f"任务完成：全部通过（{n_pass}/{n_pass}）"
+            else:
+                summary = f"任务结束：成功 {n_pass}，失败 {n_fail}，死机 {n_hung}，跳过 {n_skip}"
+        else:
+            summary = status_cn
+        self._say(summary, has_bad)
 
     def _load_reports(self) -> None:
         self.report_list.delete(0, "end")

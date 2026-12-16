@@ -45,6 +45,29 @@ _PAGE_NOISE = {
     "充电中",
     "正在充电",
     "已充满",
+    "查找手表",
+    "查找设备",
+    "查找戒指",
+    "查找眼镜",
+    "移除设备",
+    "解绑设备",
+    "解除绑定",
+    "表盘",
+    "表盘图库",
+    "去查看",
+    "编辑",
+    "消息推送",
+    "日常闹钟",
+    "世界时钟",
+    "拍照控制",
+    "电子卡包",
+    "快捷通讯",
+    "其他设置",
+    "今天",
+    "步数",
+    "睡眠",
+    "心率",
+    "运动",
 }
 
 
@@ -232,7 +255,12 @@ def open_device_card(device, adb, link: dict) -> str:
         _goto_device_card(device, link, cache)
         time.sleep(0.6)
         cache.mark_stale()
-        return cache.page() or ""
+        page = cache.page() or ""
+        if "glasses" not in pkg and page and not _MAC.search(page):
+            session.scroll_to_top(pkg)
+            cache.mark_stale()
+            page = cache.page() or page
+        return page
     except Exception:
         return ""
 
@@ -356,6 +384,8 @@ def _looks_like_device_name(text: str, keywords: list[str] | None = None) -> boo
     if "%" in cleaned or "版本" in cleaned or "升级" in cleaned:
         return False
     if re.search(r"(?i)当前版本|有新版本|已是最新|MOY-|USY-|githash", cleaned):
+        return False
+    if re.match(r"^表盘\s*\d+$", cleaned) or "请连接系统媒体" in cleaned or "查找" in cleaned:
         return False
     if re.fullmatch(r"\d{1,3}", cleaned):
         return False
