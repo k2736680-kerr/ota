@@ -68,6 +68,8 @@ _PAGE_NOISE = {
     "睡眠",
     "心率",
     "运动",
+    "相册",
+    "相机",
 }
 
 
@@ -386,6 +388,8 @@ def _looks_like_device_name(text: str, keywords: list[str] | None = None) -> boo
     if re.search(r"(?i)当前版本|有新版本|已是最新|MOY-|USY-|githash", cleaned):
         return False
     if re.match(r"^表盘\s*\d+$", cleaned) or "请连接系统媒体" in cleaned or "查找" in cleaned:
+        return False
+    if "添加设备" in cleaned or "！" in cleaned or "!" in cleaned:
         return False
     if re.fullmatch(r"\d{1,3}", cleaned):
         return False

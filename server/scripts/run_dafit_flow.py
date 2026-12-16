@@ -30,6 +30,7 @@ from server.drivers.phone_ui import (
     inject_due,
     label_connected,
     round_note,
+    screen_is_on,
     switch_action,
 )
 from server.drivers.uia import UiDriver
@@ -788,6 +789,19 @@ class DafitFlow:
             if phase == "ready" and ready_since and now - ready_since >= READY_STALL_SECONDS:
                 return "fail", f"升级没有继续，最后进度 {_percent_label(last_percent)}"
             if phase == "other":
+                power_raw = ""
+                try:
+                    power_raw = self.adb.shell("dumpsys power", check=False) or ""
+                except Exception:
+                    power_raw = ""
+                if (
+                    any(flag in power_raw for flag in ("state=OFF", "mWakefulness=Asleep", "mWakefulness=Dozing"))
+                    and not screen_is_on(power_raw)
+                ):
+                    # 升级途中手机自动休眠灭屏，不能误判成「App 被切到后台」干等；直接点亮解锁继续读进度。
+                    self.session.wake_and_unlock()
+                    self._touch()
+                    continue
                 if retry and injected and has_kill_action:
                     # T04 已执行 am force-stop 强杀进程，升级不可能仍在后台运行。
                     # 重开后若停在首页（或未回到升级页），短等确认后直接进入重升，避免干等 45s/180s。
@@ -1410,6 +1424,13 @@ class DafitFlow:
                 body = page[idx : idx + 8000] if idx >= 0 else page
             for word in self.connected_words + self.disconnected_words:
                 if word and f'text="{word}"' in body:
+                    return True
+            # 从固件升级页点「完成」退回时停在设备页中下部，顶部设备名和连接状态在屏幕上方视野外；
+            # 认出设备页专属设置列表或菜单词即可直接交给 scroll_to_top 拉回顶部，避免误判不在设备页而重启 App。
+            if f'resource-id="{self.pkg}:id/rcv_band_setting_list"' in page:
+                return True
+            for marker in (self.entry_text, "表盘图库", "查找手表", "移除设备"):
+                if marker and f'text="{marker}"' in body:
                     return True
         return False
 
