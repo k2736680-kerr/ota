@@ -391,6 +391,8 @@ def _looks_like_device_name(text: str, keywords: list[str] | None = None) -> boo
         return False
     if "添加设备" in cleaned or "！" in cleaned or "!" in cleaned:
         return False
+    if re.search(r"\d+月\d+日|星期[一二三四五六日天]|周[一二三四五六日天]", cleaned):
+        return False
     if re.fullmatch(r"\d{1,3}", cleaned):
         return False
     if normalize_mac(cleaned):
