@@ -988,12 +988,12 @@ class PhoneCompatTest(unittest.TestCase):
         PhoneSession(_Device(), adb).scroll_to_top("com.crrepa.band.dafit")
         self.assertEqual(calls, [30])
         swipes = [line for line in adb.shell_log if line.startswith("input swipe")]
-        self.assertEqual(len(swipes), 3)
+        self.assertEqual(len(swipes), 4)
         parts = swipes[0].split()
         x1, y1, x2, y2 = int(parts[2]), int(parts[3]), int(parts[4]), int(parts[5])
         self.assertEqual((x1, x2), (360, 360))
-        self.assertEqual(y1, int(1600 * 0.35))
-        self.assertEqual(y2, int(1600 * 0.75))
+        self.assertEqual(y1, int(1600 * 0.28))
+        self.assertEqual(y2, int(1600 * 0.82))
 
     def test_fallback_does_not_fire_before_progress(self):
         link = load_link("glass")

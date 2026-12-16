@@ -450,14 +450,14 @@ class PhoneSession:
                 pass
             finally:
                 self.cache.mark_stale()
-        # 从屏幕中部偏上向下拨，把顶部拉出来；按屏幕比例适配不同分辨率。
-        # 不从状态栏起滑，避免把通知栏拉下来，也避开底部导航/手势区。
+        # 从屏幕偏上向下快速拨动（带惯性），把顶部拉出来；按屏幕比例适配不同分辨率。
+        # 0.28H 避开状态栏不拉下通知栏，0.82H 避开底部导航/手势区，4 次足够从最底甩到最顶。
         width, height = self._window_size()
         x = max(1, width // 2)
-        start = int(height * 0.35)
-        end = int(height * 0.75)
-        for _ in range(3):
-            self.adb.shell(f"input swipe {x} {start} {x} {end} 280", check=False)
+        start = int(height * 0.28)
+        end = int(height * 0.82)
+        for _ in range(4):
+            self.adb.shell(f"input swipe {x} {start} {x} {end} 180", check=False)
             self.cache.mark_stale()
             time.sleep(0.25)
 

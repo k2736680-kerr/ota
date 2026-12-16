@@ -1104,6 +1104,7 @@ class DafitFlow:
         """
         timeout = int(self.settings.get("reconnect_timeout") or 180)
         confirms = max(1, int(self.settings.get("hung_confirm_times") or 3))
+        self._say(f"[{self.case_id} {self.case_name}] 升级已结束，正在返回设备页确认连接状态")
         deadline = time.time() + timeout
         last = "unseen"
         last_relaunch = 0.0
